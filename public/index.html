@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mini HMR Demo</title>
+    <link rel="stylesheet" href="/index.css" />
+  </head>
+  <body>
+    <div class="card">
+      <h1>🔥 HMR Demo</h1>
+      <p class="status">修改 <code>public/counter.js</code> 查看热更新效果</p>
+      <div id="app"></div>
+    </div>
+
+    <script>
+      window.__hmrCallbacks = {};
+
+      window.hmr = {
+        accept(modulePath, callback) {
+          window.__hmrCallbacks[modulePath] = callback;
+          console.log(`[HMR] 已注册热更新: ${modulePath}`);
+        },
+      };
+
+      // CSS 热更新：找到对应的 <link> 标签，给 href 加时间戳强制浏览器重新加载
+      function updateCSS(modulePath) {
+        const link = document.querySelector(`link[href="${modulePath}"]`);
+        if (link) {
+          link.href = modulePath + "?t=" + Date.now();
+          console.log(`[HMR] ✅ CSS 热更新: ${modulePath}`);
+        }
+      }
+
+      const es = new EventSource("/__hmr__");
+      es.onmessage = async (event) => {
+        try {
+          const { module } = JSON.parse(event.data);
+          console.log(`[HMR] 检测到文件变更: ${module}`);
+
+          // CSS 文件：直接刷新 <link> 标签
+          if (module.endsWith(".css")) {
+            updateCSS(module);
+            return;
+          }
+
+          // JS 文件：通过 accept 回调热更新
+          const callback = window.__hmrCallbacks[module];
+          if (callback) {
+            const t = Date.now();
+            const newMod = await import(module + "?t=" + t);
+            callback(newMod);
+            console.log(`[HMR] ✅ JS 热更新: ${module}`);
+          } else {
+            console.warn(`[HMR] 模块 ${module} 未注册热更新`);
+          }
+        } catch (err) {
+          console.error("[HMR] 热更新失败:", err);
+        }
+      };
+      es.onerror = () => console.log("[HMR] SSE 连接断开，正在重连...");
+    </script>
+
+    <script type="module" src="/counter.js"></script>
+  </body>
+</html>
